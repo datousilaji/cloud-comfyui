@@ -1,0 +1,75 @@
+# 复制为 config.yaml 后修改。字符串中可用 ${ENV_NAME} 或 ${ENV_NAME:-默认值} 引用环境变量。
+#
+# ⚠️ 下面 xgy.paths / 字段名 是按仙宫云 OpenAPI 编写的默认值，
+#    请先运行 `python -m cloudcomfy probe` 打印真实返回，再对照
+#    https://api-playground.xiangongyun.com 文档校正。
+
+xgy:
+  base_url: https://api.xiangongyun.com
+  token: ${XGY_TOKEN}                 # 控制台 -> 访问令牌；建议用环境变量，不要写死
+  paths:                              # "METHOD 路径"，{id} 会被替换为实例ID
+    whoami:         GET  /open/whoami
+    list_instances: GET  /open/instances
+    instance_info:  GET  /open/instance/{id}
+    deploy:         POST /open/instance/deploy
+    destroy:        POST /open/instance/destroy
+    images:         GET  /open/images
+  id_key: id                          # destroy 请求体中实例ID的字段名
+  status_field: status                # 实例信息中的状态字段
+  name_field: name                    # 实例信息中的名称字段
+  running_status: [running]           # 视为"已运行"的状态（留空则只看 ComfyUI 是否可访问）
+  gone_status: [destroyed, destroying, deleted, released]
+  failed_status: [failed, error, deploy_failed]
+  name_prefix: "cloudcomfy-"          # 本工具创建的实例名前缀；只会清理此前缀的实例
+
+  deploy:                             # 部署请求体（除特殊键外原样发送）
+    gpu_models:                       # 特殊键：按顺序尝试，前一个无库存就换下一个
+      - "NVIDIA GeForce RTX 4090"
+      - "NVIDIA GeForce RTX 4090 D"
+    gpu_model_key: gpu_model          # 特殊键：GPU型号在请求体中的字段名
+    name_key: name                    # 特殊键：实例名字段名（留空则不发送）
+    gpu_count: 1
+    data_center_id: 1
+    image: "替换为你的私有镜像ID"       # 预装 ComfyUI + 自定义节点 + 模型 的镜像
+    image_type: private               # public / private
+    storage: false                    # 是否挂载云储存（模型放云储存时设 true）
+    storage_mount_path: /root/cloud
+    system_disk_expand_gb: 0
+    extra: {}                         # 特殊键：额外字段，合并进请求体
+
+comfy:
+  # 云端 ComfyUI 访问地址。可用 {id} 及实例信息中的任意顶层字段。
+  # 如果实例信息里直接给出了地址字段，填 url_field（支持 a.b.c 路径），优先级更高。
+  url_template: "https://{id}-8188.container.x-gpu.com"
+  url_field: ""
+  headers: {}                         # 如镜像里给 ComfyUI 加了鉴权，在此填 Authorization 等
+  verify_tls: true
+
+lifecycle:
+  idle_seconds: 60                    # 成果回传后无新任务多少秒即销毁
+  boot_timeout: 1200                  # 部署+ComfyUI 就绪的最长等待（秒），超时自动销毁
+  poll_interval: 5
+  max_session_minutes: 240            # 安全上限：单个实例最长存活，超过强制销毁
+  destroy_on_exit: true               # 调度器退出(Ctrl+C)时销毁实例
+  orphan_policy: adopt                # 启动时发现遗留实例：adopt 接管 / destroy 销毁 / ignore 不管
+  heartbeat: true                     # 向云端写心跳文件，配合 remote/watchdog.py 做"死人开关"
+  price_per_hour: 2.0                 # 仅用于面板上估算费用（元/小时）
+
+job:
+  timeout: 3600                       # 单任务最长执行时间（秒）
+  poll_interval: 2
+  download_temp: false                # 是否也下载预览类(temp)输出
+
+local:
+  comfyui_input_dir: ~/ComfyUI/input  # 本地 ComfyUI 的 input 目录：工作流里引用的参考图从这里取
+  comfyui_models_dir: ~/ComfyUI/models
+  outputs_dir: ./outputs
+  workflows_dir: ./workflows
+  data_dir: ./data
+
+server:
+  host: 127.0.0.1
+  port: 8899
+  cors_origins:
+    - http://127.0.0.1:8188
+    - http://localhost:8188
